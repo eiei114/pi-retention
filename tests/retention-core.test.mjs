@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test from "node:test";
 
 const {
   addDays,
   formatReport,
+  packageAliases,
   recordStats,
   selectOldestExpiredRecord,
 } = await import("../lib/retention.ts");
@@ -30,6 +32,33 @@ function reportRecord(overrides = {}) {
 test("addDays keeps utc math", () => {
   assert.equal(addDays("2026-06-14T00:00:00.000Z", 30), "2026-07-14T00:00:00.000Z");
 });
+
+const aliasCases = [
+  {
+    name: "normalizes a scoped identifier, display name, and local folder",
+    record: {
+      packageName: "@Example/Pi-Toolkit",
+      displayName: "  Developer Toolkit  ",
+      rootPath: join("packages", "Local-Toolkit"),
+    },
+    expected: ["@example/pi-toolkit", "developer-toolkit", "local-toolkit"],
+  },
+  {
+    name: "deduplicates overlapping aliases in first-occurrence order",
+    record: {
+      packageName: "pi-Toolkit",
+      displayName: "Toolkit",
+      rootPath: join("packages", "PI-TOOLKIT"),
+    },
+    expected: ["pi-toolkit", "toolkit"],
+  },
+];
+
+for (const { name, record, expected } of aliasCases) {
+  test(`packageAliases ${name}`, () => {
+    assert.deepEqual(packageAliases(record), expected);
+  });
+}
 
 test("selectOldestExpiredRecord skips pinned records", () => {
   const candidate = selectOldestExpiredRecord([
