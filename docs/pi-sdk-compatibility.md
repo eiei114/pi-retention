@@ -1,11 +1,11 @@
-## Pi SDK 1.5.0 compatibility
+## Pi SDK 1.6.0 compatibility
 
 `pi-retention` is verified against the frozen Pi SDK wave:
 
-- `@earendil-works/pi-agent-core`: `1.5.0`
-- `@earendil-works/pi-ai`: `1.5.0`
-- `@earendil-works/pi-coding-agent`: `1.5.0`
-- `@earendil-works/pi-tui`: `1.5.0`
+- `@earendil-works/pi-agent-core`: `1.6.0`
+- `@earendil-works/pi-ai`: `1.6.0`
+- `@earendil-works/pi-coding-agent`: `1.6.0`
+- `@earendil-works/pi-tui`: `1.6.0`
 
 These are exact dev/test pins only. Public peer dependency ranges remain `*`,
 so the published package still installs against whatever Pi SDK the host
@@ -16,31 +16,41 @@ register custom tools, skills, prompt templates, themes, or TUI components, and
 it declares no TypeBox schemas. The surfaces it uses — `pi.registerCommand`,
 `pi.on("session_start")`, `pi.on("tool_call")`, `ctx.hasUI`,
 `ctx.ui.notify` / `confirm` / `select`, `ctx.cwd` — typecheck and load on
-1.5.0 without API migration.
+1.6.0 without API migration.
 
-### 1.5.0 migration notes
+### 1.6.0 migration notes
 
-The official [Pi v1.5.0 release notes](https://github.com/earendil-works/pi/releases/tag/v1.5.0)
-move tool argument validation to `@earendil-works/pi-schema`. TypeBox schemas
-are JSON Schema and keep working, but TypeBox features outside JSON Schema
-(`Type.Refine()`, `Type.BigInt()`, `Type.Undefined()`, `Type.Void()`, codecs,
-`Format.Set()` formats) no longer apply to tool arguments, loosely typed
-arguments are now coerced, and validation errors use pi-schema messages.
+The official [Pi v1.6.0 release notes](https://github.com/earendil-works/pi/releases/tag/v1.6.0)
+change the extension component contract: `render()` now returns
+`readonly string[]`, and `Container` returns the same cached array while its
+children are unchanged, so extensions that mutated render output in place must
+copy it first ([#9549](https://github.com/earendil-works/pi/issues/9549)).
 
-This package is **not affected**: it defines no tools and no tool parameter
-schemas. If a future release adds a custom tool here, keep the schema inside
-JSON Schema and validate anything outside JSON Schema inside `execute()`.
-Follow the baseline guidance in
+This package is **not affected**: `extensions/index.ts` and
+`extensions/confirm-candidate.ts` never call `render()` and never construct a
+`Container` or any other `@earendil-works/pi-tui` component. Nothing in this
+repository imports `@earendil-works/pi-tui` at runtime — it is a dev/test pin
+that mirrors the host's own copy — and no render output is mutated anywhere.
+The real-host smoke harness (which loads the extension into the actual pinned
+1.6.0 Pi RPC host) re-verifies this after the bump.
+
+The 1.5.0 tool-argument validation move to `@earendil-works/pi-schema` still
+does not apply here, and its guidance is unchanged: this package defines no
+tools and no tool parameter schemas. If a future release adds a custom tool
+here, keep the schema inside JSON Schema and validate anything outside JSON
+Schema inside `execute()`. Follow the baseline guidance in
 [`pi-extension-template` `docs/pi-sdk-compatibility.md`](https://github.com/eiei114/pi-extension-template/blob/main/docs/pi-sdk-compatibility.md)
 for tool-bearing packages (`StringEnum` typing, `Type.Unsafe<T>` wrapping, and
 importing `Type`/`Static` from `typebox` instead of `@earendil-works/pi-ai`).
 
-`pi-coding-agent` 1.5.0 still ships `typebox` exactly at `1.3.27`, so the
-lockfile keeps that version for the `typebox` peer/dev entry; moving it to
-1.4.x would install a second copy.
+`pi-coding-agent` 1.6.0 still ships `typebox` exactly at `1.3.27`, so the
+lockfile keeps that version for the `typebox` peer/dev entry; moving the dev
+entry off `*` toward a higher major would install a second copy next to the
+host's own.
 
-The other 1.5.0 changes (extension update changelogs, `pi.exec()` buffer caps,
-keybinding helpers, model catalog refresh) are additive and do not change the
+The other 1.6.0 changes (new default models and providers, the `undici` 8.12.4
+security bump, the find-tool path-pattern change, and the RPC/extension error-
+reporting fixes) are either provider-side or host-side and do not change the
 retention manifest, command handling, or startup confirmation contract.
 
 ### Runtime verification
