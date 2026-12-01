@@ -8,6 +8,7 @@ This project follows semantic versioning.
 
 ### Changed
 
+- Apply the generated `self-protected` note marker once, so repeated hydration of the discovered self root no longer appends a duplicate marker to a user note.
 - Move the Pi SDK development pins to `1.6.0` and re-verify the extension against the real Pi host.
 - Document the verified 1.6.0 API surface in `docs/pi-sdk-compatibility.md`; this package registers commands and event handlers only and never renders a TUI component, so the 1.6.0 `render()` / `Container` caching change does not apply.
 - Move the Pi SDK development pins to `1.5.2` and re-verify the extension against the real Pi host.
