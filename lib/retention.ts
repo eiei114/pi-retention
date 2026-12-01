@@ -60,6 +60,33 @@ export interface FormatReportOptions {
 
 export const SELF_ROOT = normalize(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
 
+export const SELF_PROTECTION_NOTE = "self-protected";
+
+/**
+ * Apply the generated self-protection marker to a record's notes exactly once.
+ *
+ * `initializeProject` persists the hydrated manifest, so the merged notes are
+ * read back on the next launch. A previous unconditional append left manifests
+ * with repeated `self-protected` markers. Splitting the `;`-joined segments and
+ * keeping a single marker makes hydration idempotent, keeps each user-authored
+ * segment, and also repairs notes that already grew.
+ */
+export function applySelfProtectionNote(notes: string | undefined): string {
+  const existing = (notes ?? "").trim();
+  if (!existing) return SELF_PROTECTION_NOTE;
+
+  const segments = existing.split(";");
+  let seenMarker = false;
+  const kept = segments.filter((segment) => {
+    if (segment.trim() !== SELF_PROTECTION_NOTE) return true;
+    if (seenMarker) return false;
+    seenMarker = true;
+    return true;
+  });
+  const result = kept.join(";").trim();
+  return seenMarker ? result : `${result}; ${SELF_PROTECTION_NOTE}`;
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -327,7 +354,7 @@ export async function hydrateManifest(projectRoot: string): Promise<RetentionMan
 
     if (rootPath === SELF_ROOT) {
       merged.pinned = true;
-      merged.notes = merged.notes ? `${merged.notes}; self-protected` : "self-protected";
+      merged.notes = applySelfProtectionNote(merged.notes);
     }
 
     byRoot.set(rootPath, merged);
