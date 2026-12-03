@@ -245,7 +245,13 @@ export async function discoverPackages(projectRoot: string): Promise<PackageDisc
     const rootPath = resolvePackageEntry(entry, projectRoot);
     if (seen.has(rootPath)) continue;
 
-    const pkgJson = await readJsonIfExists<unknown>(join(rootPath, "package.json"));
+    let pkgJson: unknown;
+    try {
+      pkgJson = await readJsonIfExists<unknown>(join(rootPath, "package.json"));
+    } catch (error) {
+      if (error instanceof SyntaxError) continue;
+      throw error;
+    }
     if (!pkgJson) continue;
 
     const { packageName, kind } = parsePackageMetadata(pkgJson, rootPath);
