@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.24` |
+| `package.json` version | `0.1.25` |
 | Latest published on npm | `0.1.15` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.24` — skip package roots whose `package.json` is not valid JSON during discovery (in-tree, awaiting release) |
+| Next planned version | `0.1.25` — refresh the maintenance seed backlog to the shipped `0.1.24` state (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -64,10 +64,16 @@ Each release continues to follow the existing guardrails: `npm run ci`
 
 ## Areas needing improvement
 
-- **Test coverage** — startup ordering, manifest paths, and the quarantine /
-  restore / purge lifecycle have focused coverage. Direct tests for pin/unpin
-  command persistence and the `tool_call` usage-sync handler remain useful
-  ([SEED-8](#seed-8), [SEED-10](#seed-10)).
+- **Test coverage** — startup ordering, manifest paths, the quarantine /
+  restore / purge lifecycle, pin/unpin command persistence (DOT-4001), and the
+  extension `tool_call` usage-sync handler (DOT-4002) have focused coverage.
+  The remaining gaps are helper-level: settings-entry path handling
+  ([SEED-11](#seed-11)) and the kind-default and pin-state helpers
+  ([SEED-12](#seed-12)).
+- **Library hygiene** — `selectQuarantinedRecord` is exported from
+  `lib/retention.ts` but has no caller; decide whether the purge/restore
+  selection path should own it or whether it should go
+  ([SEED-13](#seed-13)).
 - **Planner guardrails** — `tests/smoke.test.mjs` enforces at least three
   estimated live seeds and excludes completed seeds; keep each candidate
   genuinely open in the backlog below.
@@ -142,6 +148,61 @@ Each release continues to follow the existing guardrails: `npm run ci`
   - [x] Each live seed has an estimate, and completed seeds are excluded.
   - [x] `npm run ci` passes.
 
+<a id="seed-8"></a>
+
+### SEED-8 — Exercise pin and unpin command state transitions
+
+- **Status:** Shipped on `main` in DOT-4001
+  (`tests/retention-pin-unpin-command.test.mjs`).
+- **Problem:** `applyPin` changes the pinned state and unpin recalculates the
+  due date, but tests do not drive the `retention:pin` / `retention:unpin`
+  handlers or verify their saved manifest and sidecars.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~60 min.
+- **Acceptance criteria:**
+  - [x] A temp-project test invokes both extension commands with a selected
+        active record and verifies pin/unpin state is persisted.
+  - [x] The test verifies unpin recalculates `dueAt` from `lastUsedAt` and
+        `ttlDays`, and neither command moves package files.
+  - [x] `npm run ci` passes.
+
+<a id="seed-9"></a>
+
+### SEED-9 — Document the quarantine → restore → purge walkthrough
+
+- **Status:** Shipped on `main` in DOT-4174 (the quarantine workflow walkthrough
+  in `docs/examples.md`).
+- **Problem:** `docs/examples.md` lists the lifecycle commands and trash
+  directory, but does not explain how the package location and tracked state
+  change between those steps.
+- **Scope:** Documentation only; match the behavior in `lib/retention.ts`.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [x] The example explains that quarantine moves the package under
+        `.pi-retention-trash/` and records its path.
+  - [x] It explains that restore returns the package and purge permanently
+        deletes the quarantined copy (including the confirmation prompt).
+  - [x] Commands, paths, and state changes match the implementation.
+  - [x] `npm run ci` passes.
+
+<a id="seed-10"></a>
+
+### SEED-10 — Test extension `tool_call` usage synchronization
+
+- **Status:** Shipped on `main` in DOT-4002
+  (`tests/retention-tool-call-usage.test.mjs`).
+- **Problem:** `loadSyncedProjectRetention` has indirect usage-sync coverage,
+  but no test directly exercises `syncRecordUsage` or the extension's
+  `tool_call` handler and its persistence of matching tool usage.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~60 min.
+- **Acceptance criteria:**
+  - [x] A temp-project test invokes the registered `tool_call` handler with a
+        matching package tool name and verifies usage, timestamps, and due date
+        are saved to the manifest and sidecar.
+  - [x] A nonmatching tool name leaves tracked usage unchanged.
+  - [x] `npm run ci` passes.
+
 ## Maintenance seed backlog
 
 Each seed is intentionally scoped to **30–90 minutes** and lists concrete
@@ -149,54 +210,74 @@ acceptance criteria so the weekly maintenance seed planner can promote it into a
 backlog issue without re-scoping. Seeds are candidates, not commitments — pick
 one per maintenance window.
 
-<a id="seed-8"></a>
+<a id="seed-11"></a>
 
-### SEED-8 — Exercise pin and unpin command state transitions
+### SEED-11 — Unit-test settings-entry path resolution
 
-- **Problem:** `applyPin` changes the pinned state and unpin recalculates the
-  due date, but tests do not drive the `retention:pin` / `retention:unpin`
-  handlers or verify their saved manifest and sidecars.
+- **Problem:** `isLocalPackageEntry`, `resolvePackageEntry` and
+  `normalizeRootPath` in `lib/retention.ts` have no direct test, although
+  quarantine drops a `.pi/settings.json` entry by comparing resolved paths and
+  restore re-adds `originalPackageEntry` verbatim. A regression in that
+  relative-vs-absolute handling would leave a stale or duplicate `packages`
+  entry behind.
 - **Scope:** Tests only. No production change unless a test reveals a bug.
-- **Estimate:** ~60 min.
-- **Acceptance criteria:**
-  - [ ] A temp-project test invokes both extension commands with a selected
-        active record and verifies pin/unpin state is persisted.
-  - [ ] The test verifies unpin recalculates `dueAt` from `lastUsedAt` and
-        `ttlDays`, and neither command moves package files.
-  - [ ] `npm run ci` passes.
-
-<a id="seed-9"></a>
-
-### SEED-9 — Document the quarantine → restore → purge walkthrough
-
-- **Problem:** `docs/examples.md` lists the lifecycle commands and trash
-  directory, but does not explain how the package location and tracked state
-  change between those steps.
-- **Scope:** Documentation only; match the behavior in `lib/retention.ts`.
 - **Estimate:** ~45 min.
 - **Acceptance criteria:**
-  - [ ] The example explains that quarantine moves the package under
-        `.pi-retention-trash/` and records its path.
-  - [ ] It explains that restore returns the package and purge permanently
-        deletes the quarantined copy (including the confirmation prompt).
-  - [ ] Commands, paths, and state changes match the implementation.
+  - [ ] A test asserts `isLocalPackageEntry` accepts relative and absolute
+        paths and rejects `npm:`, `git:`, `http:`, `https:` and `file:`
+        entries, blank strings, and non-strings.
+  - [ ] A test asserts `resolvePackageEntry` resolves a relative entry against
+        the project root, leaves an absolute entry alone, and that
+        `normalizeRootPath` collapses `.` and `..` segments so both spellings
+        of one root compare equal.
+  - [ ] A test asserts the quarantine settings filter removes a
+        `./packages/<name>` entry when the record's `rootPath` is the resolved
+        absolute path.
   - [ ] `npm run ci` passes.
 
-<a id="seed-10"></a>
+<a id="seed-12"></a>
 
-### SEED-10 — Test extension `tool_call` usage synchronization
+### SEED-12 — Unit-test kind TTL defaults and `applyPin` transitions
 
-- **Problem:** `loadSyncedProjectRetention` has indirect usage-sync coverage,
-  but no test directly exercises `syncRecordUsage` or the extension's
-  `tool_call` handler and its persistence of matching tool usage.
+- **Problem:** `getKindDefaults` and `applyPin` in `lib/retention.ts` are only
+  exercised indirectly through the extension command handlers
+  (`tests/retention-pin-unpin-command.test.mjs`). The skill-vs-extension TTL
+  contract (`DEFAULT_SKILL_TTL_DAYS = 30`, `DEFAULT_EXTENSION_TTL_DAYS = 90`)
+  and the unpin due-date recomputation have no direct assertion.
 - **Scope:** Tests only. No production change unless a test reveals a bug.
-- **Estimate:** ~60 min.
+- **Estimate:** ~30 min.
 - **Acceptance criteria:**
-  - [ ] A temp-project test invokes the registered `tool_call` handler with a
-        matching package tool name and verifies usage, timestamps, and due date
-        are saved to the manifest and sidecar.
-  - [ ] A nonmatching tool name leaves tracked usage unchanged.
+  - [ ] A test asserts `getKindDefaults("skill")` and
+        `getKindDefaults("extension")` return the exported
+        `DEFAULT_SKILL_TTL_DAYS` (30) and `DEFAULT_EXTENSION_TTL_DAYS` (90).
+  - [ ] A test asserts `applyPin(record, true)` pins the record, forces `state`
+        back to `active`, and leaves `dueAt` untouched.
+  - [ ] A test asserts `applyPin(record, false, now)` recomputes `dueAt` from
+        `lastUsedAt` plus `ttlDays`, falling back to `now` when `lastUsedAt` is
+        empty.
   - [ ] `npm run ci` passes.
+
+<a id="seed-13"></a>
+
+### SEED-13 — Resolve the unused `selectQuarantinedRecord` helper
+
+- **Problem:** `selectQuarantinedRecord` is exported from `lib/retention.ts` but
+  has no caller in `lib/` or `extensions/`: `retention:purge` and
+  `retention:restore` filter `state === "quarantined"` inline and let the user
+  pick. An unused exported selector invites a second, divergent ordering for
+  quarantined items.
+- **Scope:** Pick the smaller of two outcomes and keep the interactive
+  selection behavior unchanged: remove the helper, or let it define the
+  quarantined ordering the purge/restore candidate list already shows. No new
+  command surface.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [ ] `selectQuarantinedRecord` either has a caller in `lib/` or
+        `extensions/`, or is removed together with its export.
+  - [ ] If it stays, a test pins the chosen behavior: quarantined records only,
+        ordered by `displayName`, and `undefined` when nothing is quarantined.
+  - [ ] `retention:purge` and `retention:restore` still offer exactly the
+        quarantined records, and `npm run ci` passes.
 
 ## How seeds are picked
 
