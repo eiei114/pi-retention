@@ -24,6 +24,7 @@ On each Pi launch, Pi Retention evaluates expired active roots and may prompt fo
 - **Ordering:** earliest `dueAt` wins; ties break on oldest `lastUsedAt` (age).
 - **Deny:** declining the prompt changes nothing; the same candidate is offered on the next launch.
 - **Excluded:** pinned (`P`), quarantined (`Q`), self-protected, and not-yet-due roots never appear in the startup prompt.
+- **Unreadable roots:** a registered root whose `package.json` is missing or not valid JSON is skipped during discovery; `.pi/settings.json` itself must stay valid JSON.
 - **Report:** `/retention:report` uses the same ordering and labels the startup candidate explicitly.
 
 See [`ROADMAP.md`](ROADMAP.md) for MVP scope and non-goals.

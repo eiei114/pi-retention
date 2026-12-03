@@ -11,7 +11,9 @@ const {
   applySelfProtectionNote,
   discoverPackages,
   hydrateManifest,
+  initializeProject,
   isStartupCandidate,
+  loadProjectRetention,
   loadSyncedProjectRetention,
   parsePackageMetadata,
   saveManifest,
@@ -79,6 +81,45 @@ test("discoverPackages keeps malformed metadata beside a valid skill package wit
     { entry: "./packages/malformed", packageName: "malformed", kind: "extension" },
     { entry: "./packages/valid", packageName: "pi-demo-skill", kind: "skill" },
   ]);
+  assert.equal(await readFile(settingsPath, "utf8"), settings);
+});
+
+test("discoverPackages skips roots whose package.json is not valid JSON and hydration still completes", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "pi-retention-discovery-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  const settingsPath = join(projectRoot, ".pi", "settings.json");
+  const settings = '{\n  "packages": ["./packages/broken", "./packages/missing", "./packages/valid"]\n}\n';
+  await mkdir(join(projectRoot, ".pi"));
+  await writeFile(settingsPath, settings, "utf8");
+
+  const brokenRoot = join(projectRoot, "packages", "broken");
+  await mkdir(brokenRoot, { recursive: true });
+  await writeFile(join(brokenRoot, "package.json"), '{ "name": "pi-broken", ', "utf8");
+  await mkdir(join(projectRoot, "packages", "missing"), { recursive: true });
+  const validRoot = join(projectRoot, "packages", "valid");
+  await mkdir(validRoot, { recursive: true });
+  await writeFile(
+    join(validRoot, "package.json"),
+    JSON.stringify({ name: "pi-demo-skill", pi: { skills: ["./skills/demo"] } }),
+    "utf8",
+  );
+
+  const discoveries = await discoverPackages(projectRoot);
+  assert.deepEqual(discoveries.map(({ entry, packageName, kind }) => ({ entry, packageName, kind })), [
+    { entry: "./packages/valid", packageName: "pi-demo-skill", kind: "skill" },
+  ]);
+
+  const loaded = await loadProjectRetention(projectRoot);
+  assert.deepEqual(
+    loaded.records.map(({ packageName, kind, rootPath }) => ({ packageName, kind, rootPath })),
+    [{ packageName: "pi-demo-skill", kind: "skill", rootPath: validRoot }],
+  );
+
+  const initialized = await initializeProject(projectRoot);
+  assert.deepEqual(
+    initialized.records.map(({ packageName, kind, rootPath }) => ({ packageName, kind, rootPath })),
+    [{ packageName: "pi-demo-skill", kind: "skill", rootPath: validRoot }],
+  );
   assert.equal(await readFile(settingsPath, "utf8"), settings);
 });
 
