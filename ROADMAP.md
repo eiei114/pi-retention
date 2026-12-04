@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.25` |
+| `package.json` version | `0.1.26` |
 | Latest published on npm | `0.1.15` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.25` — refresh the maintenance seed backlog to the shipped `0.1.24` state (in-tree, awaiting release) |
+| Next planned version | `0.1.26` — unit-test the settings-entry path helpers quarantine and restore depend on (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -65,10 +65,10 @@ Each release continues to follow the existing guardrails: `npm run ci`
 ## Areas needing improvement
 
 - **Test coverage** — startup ordering, manifest paths, the quarantine /
-  restore / purge lifecycle, pin/unpin command persistence (DOT-4001), and the
-  extension `tool_call` usage-sync handler (DOT-4002) have focused coverage.
-  The remaining gaps are helper-level: settings-entry path handling
-  ([SEED-11](#seed-11)) and the kind-default and pin-state helpers
+  restore / purge lifecycle, pin/unpin command persistence (DOT-4001), the
+  extension `tool_call` usage-sync handler (DOT-4002), and settings-entry path
+  handling (DOT-4751, [SEED-11](#seed-11)) have focused coverage. The remaining
+  gap is helper-level: the kind-default and pin-state helpers
   ([SEED-12](#seed-12)).
 - **Library hygiene** — `selectQuarantinedRecord` is exported from
   `lib/retention.ts` but has no caller; decide whether the purge/restore
@@ -203,17 +203,12 @@ Each release continues to follow the existing guardrails: `npm run ci`
   - [x] A nonmatching tool name leaves tracked usage unchanged.
   - [x] `npm run ci` passes.
 
-## Maintenance seed backlog
-
-Each seed is intentionally scoped to **30–90 minutes** and lists concrete
-acceptance criteria so the weekly maintenance seed planner can promote it into a
-backlog issue without re-scoping. Seeds are candidates, not commitments — pick
-one per maintenance window.
-
 <a id="seed-11"></a>
 
 ### SEED-11 — Unit-test settings-entry path resolution
 
+- **Status:** Shipped on `main` in DOT-4751
+  (`tests/settings-entry-paths.test.mjs`).
 - **Problem:** `isLocalPackageEntry`, `resolvePackageEntry` and
   `normalizeRootPath` in `lib/retention.ts` have no direct test, although
   quarantine drops a `.pi/settings.json` entry by comparing resolved paths and
@@ -223,17 +218,24 @@ one per maintenance window.
 - **Scope:** Tests only. No production change unless a test reveals a bug.
 - **Estimate:** ~45 min.
 - **Acceptance criteria:**
-  - [ ] A test asserts `isLocalPackageEntry` accepts relative and absolute
+  - [x] A test asserts `isLocalPackageEntry` accepts relative and absolute
         paths and rejects `npm:`, `git:`, `http:`, `https:` and `file:`
         entries, blank strings, and non-strings.
-  - [ ] A test asserts `resolvePackageEntry` resolves a relative entry against
+  - [x] A test asserts `resolvePackageEntry` resolves a relative entry against
         the project root, leaves an absolute entry alone, and that
         `normalizeRootPath` collapses `.` and `..` segments so both spellings
         of one root compare equal.
-  - [ ] A test asserts the quarantine settings filter removes a
+  - [x] A test asserts the quarantine settings filter removes a
         `./packages/<name>` entry when the record's `rootPath` is the resolved
         absolute path.
-  - [ ] `npm run ci` passes.
+  - [x] `npm run ci` passes.
+
+## Maintenance seed backlog
+
+Each seed is intentionally scoped to **30–90 minutes** and lists concrete
+acceptance criteria so the weekly maintenance seed planner can promote it into a
+backlog issue without re-scoping. Seeds are candidates, not commitments — pick
+one per maintenance window.
 
 <a id="seed-12"></a>
 
@@ -278,6 +280,29 @@ one per maintenance window.
         ordered by `displayName`, and `undefined` when nothing is quarantined.
   - [ ] `retention:purge` and `retention:restore` still offer exactly the
         quarantined records, and `npm run ci` passes.
+
+<a id="seed-14"></a>
+
+### SEED-14 — Smoke-test the installed tarball, not just pack --dry-run
+
+- **Problem:** The release guidance leans on `npm run pack:check` (`npm pack --dry-run`),
+  and `README.md:120-127` and `docs/release.md` present it as the pre-release gate. It
+  proves the file list and nothing about whether the packed package actually loads: a
+  missing `pi.extensions` path or a broken import inside `extensions/index.ts` passes
+  `pack --dry-run` and only fails for a user after `pi install`. The sibling
+  `pi-auto-update` already ships exactly this guard
+  (`tests/installed-package-smoke.test.mjs`, `npm run test:installed-smoke`).
+- **Scope:** Tests only, plus the `package.json` script that exposes it. No production
+  change unless the smoke reveals a broken payload.
+- **Estimate:** ~90 min.
+- **Acceptance criteria:**
+  - [ ] `npm pack` the local package into a temp dir, install the tarball into a
+        throwaway Pi agent directory, and assert the extension loads
+        (`pi.extensions` resolves and no load error is reported).
+  - [ ] The smoke runs offline (no model call, no network) and cleans up its temp dirs.
+  - [ ] A new `package.json` script (`test:installed-smoke`) runs it, and `npm run ci`
+        or a documented `## Development` line references it.
+  - [ ] `npm run ci` passes.
 
 ## How seeds are picked
 
