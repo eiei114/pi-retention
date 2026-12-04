@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.25` |
+| `package.json` version | `0.1.26` |
 | Latest published on npm | `0.1.15` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.25` — refresh the maintenance seed backlog to the shipped `0.1.24` state (in-tree, awaiting release) |
+| Next planned version | `0.1.26` — unit-test the settings-entry path helpers quarantine and restore depend on (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
