@@ -8,6 +8,7 @@ This project follows semantic versioning.
 
 ### Changed
 
+- Remove the unused `selectQuarantinedRecord` export from `lib/retention.ts`; `retention:purge` and `retention:restore` keep their existing quarantined candidate lists, now pinned by a lifecycle test, and record SEED-13 under the roadmap's completed seeds with a replacement live candidate.
 - Unit-test the `getKindDefaults` TTL defaults and the `applyPin` pin/unpin due-date transitions directly, and record SEED-12 under the roadmap's completed seeds with a replacement live candidate.
 - Unit-test the settings-entry path helpers `isLocalPackageEntry`, `resolvePackageEntry` and `normalizeRootPath` that quarantine and restore compare, and record SEED-11 under the roadmap's completed seeds with a replacement live candidate.
 - Refresh the `ROADMAP.md` maintenance seed backlog: record the shipped SEED-8, SEED-9 and SEED-10 under completed seeds with their delivering issues and list three open helper-level candidates instead.

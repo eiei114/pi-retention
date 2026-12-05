@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.27` |
+| `package.json` version | `0.1.28` |
 | Latest published on npm | `0.1.15` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.27` — unit-test kind TTL defaults and the `applyPin` due-date transitions (in-tree, awaiting release) |
+| Next planned version | `0.1.28` — remove the unused `selectQuarantinedRecord` export (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -71,10 +71,10 @@ Each release continues to follow the existing guardrails: `npm run ci`
   helpers (DOT-4752, [SEED-12](#seed-12)) have focused coverage. The remaining
   gap is helper-level: `syncRecordUsage` alias matching and its active-state
   guard ([SEED-15](#seed-15)).
-- **Library hygiene** — `selectQuarantinedRecord` is exported from
-  `lib/retention.ts` but has no caller; decide whether the purge/restore
-  selection path should own it or whether it should go
-  ([SEED-13](#seed-13)).
+- **Library hygiene** — the unused `selectQuarantinedRecord` export was
+  removed (DOT-4753, [SEED-13](#seed-13)); `retention:purge` and
+  `retention:restore` keep their inline quarantined filter, now pinned by
+  `tests/retention-lifecycle.test.mjs`.
 - **Planner guardrails** — `tests/smoke.test.mjs` enforces at least three
   estimated live seeds and excludes completed seeds; keep each candidate
   genuinely open in the backlog below.
@@ -255,17 +255,13 @@ Each release continues to follow the existing guardrails: `npm run ci`
         empty.
   - [x] `npm run ci` passes.
 
-## Maintenance seed backlog
-
-Each seed is intentionally scoped to **30–90 minutes** and lists concrete
-acceptance criteria so the weekly maintenance seed planner can promote it into a
-backlog issue without re-scoping. Seeds are candidates, not commitments — pick
-one per maintenance window.
-
 <a id="seed-13"></a>
 
 ### SEED-13 — Resolve the unused `selectQuarantinedRecord` helper
 
+- **Status:** Shipped on `main` in DOT-4753 (Option A: the helper and its
+  export were removed; `tests/retention-lifecycle.test.mjs` pins the
+  purge/restore candidate list).
 - **Problem:** `selectQuarantinedRecord` is exported from `lib/retention.ts` but
   has no caller in `lib/` or `extensions/`: `retention:purge` and
   `retention:restore` filter `state === "quarantined"` inline and let the user
@@ -277,12 +273,20 @@ one per maintenance window.
   command surface.
 - **Estimate:** ~45 min.
 - **Acceptance criteria:**
-  - [ ] `selectQuarantinedRecord` either has a caller in `lib/` or
+  - [x] `selectQuarantinedRecord` either has a caller in `lib/` or
         `extensions/`, or is removed together with its export.
-  - [ ] If it stays, a test pins the chosen behavior: quarantined records only,
-        ordered by `displayName`, and `undefined` when nothing is quarantined.
-  - [ ] `retention:purge` and `retention:restore` still offer exactly the
+  - [x] If it stays, a test pins the chosen behavior: quarantined records only,
+        ordered by `displayName`, and `undefined` when nothing is quarantined
+        (not applicable: Option A removed the helper together with its export).
+  - [x] `retention:purge` and `retention:restore` still offer exactly the
         quarantined records, and `npm run ci` passes.
+
+## Maintenance seed backlog
+
+Each seed is intentionally scoped to **30–90 minutes** and lists concrete
+acceptance criteria so the weekly maintenance seed planner can promote it into a
+backlog issue without re-scoping. Seeds are candidates, not commitments — pick
+one per maintenance window.
 
 <a id="seed-14"></a>
 
@@ -326,6 +330,30 @@ one per maintenance window.
         `usageCount` and recomputing `lastUsedAt` and `dueAt` from a fixed clock.
   - [ ] A test asserts a quarantined record and a nonmatching tool name return
         `undefined` and leave the manifest records unchanged.
+  - [ ] `npm run ci` passes.
+
+<a id="seed-16"></a>
+
+### SEED-16 — Unit-test interactive command cancel and headless guards
+
+- **Problem:** `chooseRecord` in `extensions/index.ts` returns `undefined`
+  when `ctx.hasUI` is false, when the candidate list is empty, or when the
+  user cancels the selection, and every interactive command
+  (`retention:restore`, `retention:purge`, `retention:pin`, `retention:unpin`)
+  must then leave record state untouched. Existing command tests
+  (`tests/retention-pin-unpin-command.test.mjs`,
+  `tests/retention-lifecycle.test.mjs`) always pick the first option, so a
+  regression that acts on a cancelled or headless selection would not fail
+  any assertion.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [ ] A test drives `retention:restore` and `retention:purge` with a
+        cancelled selection (`ui.select` resolves `undefined`) and asserts the
+        manifest records, sidecars, and package directories are unchanged.
+  - [ ] A test asserts the same commands skip the selection prompt entirely
+        when `ctx.hasUI` is false or no candidate matches, leaving record
+        state unchanged.
   - [ ] `npm run ci` passes.
 
 ## How seeds are picked

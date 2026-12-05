@@ -418,10 +418,6 @@ export function recordReportStatus(record: RetentionRecord, now = nowIso()) {
   return "A";
 }
 
-export function selectQuarantinedRecord(records: RetentionRecord[]) {
-  return records.filter((record) => record.state === "quarantined").sort((a, b) => a.displayName.localeCompare(b.displayName))[0];
-}
-
 function isDueRecord(record: RetentionRecord, now = nowIso()) {
   return record.state === "active" && !record.pinned && isPastDue(record.dueAt, now);
 }
