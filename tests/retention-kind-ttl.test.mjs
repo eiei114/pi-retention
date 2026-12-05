@@ -32,7 +32,9 @@ test("getKindDefaults returns the exported TTL constants for each kind", () => {
   assert.equal(getKindDefaults("extension"), DEFAULT_EXTENSION_TTL_DAYS);
 });
 
-test("applyPin pins quarantined and expired records back to active without touching dueAt", () => {
+test("applyPin pins non-active records back to active without touching dueAt", () => {
+  // `RetentionState` declares only "active" | "quarantined"; "expired" stands in for any
+  // non-active value so the forced reset is asserted beyond the declared union.
   for (const state of ["quarantined", "expired"]) {
     const record = pinRecord({ state, dueAt: "2026-01-01T00:00:00.000Z" });
     const dueBefore = record.dueAt;
