@@ -10,11 +10,14 @@ const {
   getLogPath,
   getSidecarPath,
   getTrashDir,
+  loadManifest,
   quarantineRecord,
   restoreRecord,
   purgeRecord,
+  saveManifestAndSidecars,
   SELF_ROOT,
 } = await import("../lib/retention.ts");
+const { default: registerExtension } = await import("../extensions/index.ts");
 
 function activeRecord(overrides = {}) {
   return {
@@ -156,4 +159,89 @@ test("quarantine still rejects the self-protected root", async (t) => {
     () => quarantineRecord(projectRoot, activeRecord({ rootPath: SELF_ROOT, packageName: "pi-retention" })),
     /self-protected roots cannot be quarantined/,
   );
+});
+
+test("retention:restore and retention:purge offer exactly the quarantined records", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "pi-retention-quarantined-candidates-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+
+  const activeEntry = "./packages/active-extension";
+  const quarantinedEntry = "./packages/quarantined-extension";
+  const activeRoot = join(projectRoot, "packages", "active-extension");
+  const quarantinedRoot = join(projectRoot, "packages", "quarantined-extension");
+  const settingsPath = join(projectRoot, ".pi", "settings.json");
+  const active = activeRecord({
+    id: "active-extension",
+    packageName: "pi-active-extension",
+    displayName: "Active Extension",
+    rootPath: activeRoot,
+    originalPackageEntry: activeEntry,
+  });
+  const quarantined = activeRecord({
+    id: "quarantined-extension",
+    packageName: "pi-quarantined-extension",
+    displayName: "Quarantined Extension",
+    rootPath: quarantinedRoot,
+    originalPackageEntry: quarantinedEntry,
+  });
+
+  await mkdir(join(projectRoot, ".pi"), { recursive: true });
+  await mkdir(activeRoot, { recursive: true });
+  await mkdir(quarantinedRoot, { recursive: true });
+  await writeFile(join(activeRoot, "package.json"), JSON.stringify({ name: active.packageName }), "utf8");
+  await writeFile(join(quarantinedRoot, "package.json"), JSON.stringify({ name: quarantined.packageName }), "utf8");
+  await writeFile(settingsPath, JSON.stringify({ packages: [activeEntry, quarantinedEntry] }, null, 2), "utf8");
+
+  await quarantineRecord(projectRoot, quarantined);
+  await saveManifestAndSidecars(projectRoot, {
+    version: 1,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    defaults: { skillTtlDays: 30, extensionTtlDays: 90 },
+    records: [active, quarantined],
+  });
+
+  const commands = new Map();
+  registerExtension({
+    on: () => {},
+    registerCommand: (name, command) => commands.set(name, command),
+  });
+
+  const selections = [];
+  const ctx = {
+    cwd: projectRoot,
+    hasUI: true,
+    ui: {
+      select: async (title, options) => {
+        selections.push({ title, options });
+        return options[0];
+      },
+      confirm: async () => true,
+      notify: () => {},
+    },
+  };
+  const quarantinedLabel = `Quarantined Extension · extension · quarantined · free · ${quarantinedRoot}`;
+
+  await commands.get("retention:restore").handler("", ctx);
+
+  assert.equal(selections.length, 1);
+  assert.match(selections[0].title, /Restore/);
+  assert.deepEqual(selections[0].options, [quarantinedLabel]);
+  let manifest = await loadManifest(projectRoot);
+  assert.equal(manifest.records.find(({ id }) => id === quarantined.id).state, "active");
+  assert.equal(manifest.records.find(({ id }) => id === active.id).state, "active");
+  await access(quarantinedRoot);
+
+  // Quarantine again so purge has a candidate; the active record must stay off the list.
+  manifest = await loadManifest(projectRoot);
+  await quarantineRecord(projectRoot, manifest.records.find(({ id }) => id === quarantined.id));
+  await saveManifestAndSidecars(projectRoot, manifest);
+
+  await commands.get("retention:purge").handler("", ctx);
+
+  assert.equal(selections.length, 2);
+  assert.match(selections[1].title, /Purge/);
+  assert.deepEqual(selections[1].options, [quarantinedLabel]);
+  manifest = await loadManifest(projectRoot);
+  assert.deepEqual(manifest.records.map(({ id }) => id), [active.id]);
+  await access(activeRoot);
 });
