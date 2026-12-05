@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.26` |
+| `package.json` version | `0.1.27` |
 | Latest published on npm | `0.1.15` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.26` — unit-test the settings-entry path helpers quarantine and restore depend on (in-tree, awaiting release) |
+| Next planned version | `0.1.27` — unit-test kind TTL defaults and the `applyPin` due-date transitions (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -66,10 +66,11 @@ Each release continues to follow the existing guardrails: `npm run ci`
 
 - **Test coverage** — startup ordering, manifest paths, the quarantine /
   restore / purge lifecycle, pin/unpin command persistence (DOT-4001), the
-  extension `tool_call` usage-sync handler (DOT-4002), and settings-entry path
-  handling (DOT-4751, [SEED-11](#seed-11)) have focused coverage. The remaining
-  gap is helper-level: the kind-default and pin-state helpers
-  ([SEED-12](#seed-12)).
+  extension `tool_call` usage-sync handler (DOT-4002), settings-entry path
+  handling (DOT-4751, [SEED-11](#seed-11)), and the kind-default and pin-state
+  helpers (DOT-4752, [SEED-12](#seed-12)) have focused coverage. The remaining
+  gap is helper-level: `syncRecordUsage` alias matching and its active-state
+  guard ([SEED-15](#seed-15)).
 - **Library hygiene** — `selectQuarantinedRecord` is exported from
   `lib/retention.ts` but has no caller; decide whether the purge/restore
   selection path should own it or whether it should go
@@ -230,17 +231,12 @@ Each release continues to follow the existing guardrails: `npm run ci`
         absolute path.
   - [x] `npm run ci` passes.
 
-## Maintenance seed backlog
-
-Each seed is intentionally scoped to **30–90 minutes** and lists concrete
-acceptance criteria so the weekly maintenance seed planner can promote it into a
-backlog issue without re-scoping. Seeds are candidates, not commitments — pick
-one per maintenance window.
-
 <a id="seed-12"></a>
 
 ### SEED-12 — Unit-test kind TTL defaults and `applyPin` transitions
 
+- **Status:** Shipped on `main` in DOT-4752
+  (`tests/retention-kind-ttl.test.mjs`).
 - **Problem:** `getKindDefaults` and `applyPin` in `lib/retention.ts` are only
   exercised indirectly through the extension command handlers
   (`tests/retention-pin-unpin-command.test.mjs`). The skill-vs-extension TTL
@@ -249,15 +245,22 @@ one per maintenance window.
 - **Scope:** Tests only. No production change unless a test reveals a bug.
 - **Estimate:** ~30 min.
 - **Acceptance criteria:**
-  - [ ] A test asserts `getKindDefaults("skill")` and
+  - [x] A test asserts `getKindDefaults("skill")` and
         `getKindDefaults("extension")` return the exported
         `DEFAULT_SKILL_TTL_DAYS` (30) and `DEFAULT_EXTENSION_TTL_DAYS` (90).
-  - [ ] A test asserts `applyPin(record, true)` pins the record, forces `state`
+  - [x] A test asserts `applyPin(record, true)` pins the record, forces `state`
         back to `active`, and leaves `dueAt` untouched.
-  - [ ] A test asserts `applyPin(record, false, now)` recomputes `dueAt` from
+  - [x] A test asserts `applyPin(record, false, now)` recomputes `dueAt` from
         `lastUsedAt` plus `ttlDays`, falling back to `now` when `lastUsedAt` is
         empty.
-  - [ ] `npm run ci` passes.
+  - [x] `npm run ci` passes.
+
+## Maintenance seed backlog
+
+Each seed is intentionally scoped to **30–90 minutes** and lists concrete
+acceptance criteria so the weekly maintenance seed planner can promote it into a
+backlog issue without re-scoping. Seeds are candidates, not commitments — pick
+one per maintenance window.
 
 <a id="seed-13"></a>
 
@@ -302,6 +305,27 @@ one per maintenance window.
   - [ ] The smoke runs offline (no model call, no network) and cleans up its temp dirs.
   - [ ] A new `package.json` script (`test:installed-smoke`) runs it, and `npm run ci`
         or a documented `## Development` line references it.
+  - [ ] `npm run ci` passes.
+
+<a id="seed-15"></a>
+
+### SEED-15 — Unit-test `syncRecordUsage` alias matching and state guard
+
+- **Problem:** `syncRecordUsage` in `lib/retention.ts` matches a lowered tool
+  name against `packageAliases` exactly or with `alias:` / `alias/` prefixes,
+  and skips records whose `state` is not `active`. Existing coverage drives the
+  extension `tool_call` handler (`tests/retention-tool-call-usage.test.mjs`)
+  and `loadSyncedProjectRetention` (`tests/retention-discovery.test.mjs`) with
+  exact matching names only, so a regression in the prefix rules or the
+  non-active-record guard would not fail any direct assertion.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [ ] A test asserts `syncRecordUsage` matches an exact alias plus `alias:`
+        and `alias/` prefixed tool names case-insensitively, bumping
+        `usageCount` and recomputing `lastUsedAt` and `dueAt` from a fixed clock.
+  - [ ] A test asserts a quarantined record and a nonmatching tool name return
+        `undefined` and leave the manifest records unchanged.
   - [ ] `npm run ci` passes.
 
 ## How seeds are picked
