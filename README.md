@@ -66,7 +66,7 @@ pi install npm:pi-retention
 Pin a specific version when you want reproducible installs:
 
 ```bash
-pi install npm:pi-retention@0.1.15
+pi install npm:pi-retention@0.1.28
 ```
 
 Install into the current project instead of your user Pi settings:
@@ -111,7 +111,7 @@ Published tarball includes:
 |---|---|
 | `extensions/` | Pi TypeScript extension entrypoints |
 | `lib/` | Shared TypeScript helpers |
-| `docs/` | Supporting docs (`examples.md`, `release.md`) |
+| `docs/` | Supporting docs (`examples.md`, `release.md`, `pi-sdk-compatibility.md`, `verification/pi-sdk-smoke.json`) |
 | `README.md` | Project entrypoint |
 | `ROADMAP.md` | MVP scope and non-goals |
 | `CHANGELOG.md` | Release history |
@@ -148,6 +148,7 @@ See [`docs/release.md`](docs/release.md) for Trusted Publishing setup.
 
 - [`docs/examples.md`](docs/examples.md)
 - [`docs/release.md`](docs/release.md)
+- [`docs/pi-sdk-compatibility.md`](docs/pi-sdk-compatibility.md)
 
 ## Security
 
