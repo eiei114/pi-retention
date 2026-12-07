@@ -142,6 +142,11 @@ npm version patch
 git push
 ```
 
+`npm version patch` is for a release whose version bump is not committed yet. When
+`package.json` already carries the release version (its bump already merged to `main`),
+skip that step and run the **Release (manual)** workflow on `main`: `auto-release.yml`
+tags `v<version>`, creates the GitHub Release and dispatches `publish.yml`.
+
 See [`docs/release.md`](docs/release.md) for Trusted Publishing setup.
 
 ## Docs

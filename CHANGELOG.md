@@ -8,7 +8,7 @@ This project follows semantic versioning.
 
 ### Changed
 
-- Refresh the README pinned install example to the latest published npm version (0.1.28), list every shipped `docs/` file in the package contents table, and link `docs/pi-sdk-compatibility.md` from the Docs list.
+- Refresh the README pinned install example to the latest published npm version (0.1.28), list every shipped `docs/` file in the package contents table, link `docs/pi-sdk-compatibility.md` from the Docs list, and document the release path for an already-committed version bump.
 - Remove the unused `selectQuarantinedRecord` export from `lib/retention.ts`; `retention:purge` and `retention:restore` keep their existing quarantined candidate lists, now pinned by a lifecycle test, and record SEED-13 under the roadmap's completed seeds with a replacement live candidate.
 - Unit-test the `getKindDefaults` TTL defaults and the `applyPin` pin/unpin due-date transitions directly, and record SEED-12 under the roadmap's completed seeds with a replacement live candidate.
 - Unit-test the settings-entry path helpers `isLocalPackageEntry`, `resolvePackageEntry` and `normalizeRootPath` that quarantine and restore compare, and record SEED-11 under the roadmap's completed seeds with a replacement live candidate.
