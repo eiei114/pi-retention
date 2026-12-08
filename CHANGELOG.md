@@ -8,6 +8,8 @@ This project follows semantic versioning.
 
 ### Changed
 
+- Smoke-test the installed tarball: pack the package, install it into a throwaway Pi agent directory and load the extension through the real Pi host, so a payload that packs but cannot load fails in `npm run ci` instead of after `pi install`. Record SEED-14 under the roadmap's completed seeds with a replacement live candidate, and bump the patch version because `README.md`, `ROADMAP.md` and `docs/release.md` ship in the npm tarball.
+
 - Unit-test `syncRecordUsage` alias matching and its active-state guard directly, record SEED-15 under the roadmap's completed seeds with a replacement live candidate, and bump the patch version because `ROADMAP.md` ships in the npm tarball.
 - Move the Pi SDK development pins to `1.8.0` and re-verify the extension against the real Pi host.
 - Document the verified 1.8.0 API surface in `docs/pi-sdk-compatibility.md`; this package registers commands and event handlers only, never spawns a shell through `getShellConfig()` and never opens a Pi session, so the 1.8.0 shell-transport and session-directory breaking changes do not apply.

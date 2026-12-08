@@ -1,6 +1,6 @@
 {
   "name": "pi-retention",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "description": "Local retention tracker for Pi skills and extensions.",
   "type": "module",
   "license": "MIT",
@@ -30,6 +30,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs tests/release-trigger-contract.test.mjs",
+    "test:installed-smoke": "node --test tests/installed-package-smoke.test.mjs",
     "ci": "npm run typecheck && npm test && npm run smoke:pi && npm run pack:check",
     "pack:check": "npm pack --dry-run",
     "smoke:pi": "node scripts/pi-sdk-smoke.mjs"
