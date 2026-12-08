@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.29` |
+| `package.json` version | `0.1.30` |
 | Latest published on npm | `0.1.28` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.29` — refresh the README install pin and docs inventory (in-tree, awaiting release) |
+| Next planned version | `0.1.30` — unit-test `syncRecordUsage` alias matching and its active-state guard (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
