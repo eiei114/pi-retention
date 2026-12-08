@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.29` |
+| `package.json` version | `0.1.30` |
 | Latest published on npm | `0.1.28` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.29` — refresh the README install pin and docs inventory (in-tree, awaiting release) |
+| Next planned version | `0.1.30` — unit-test `syncRecordUsage` alias matching and its active-state guard (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -68,9 +68,10 @@ Each release continues to follow the existing guardrails: `npm run ci`
   restore / purge lifecycle, pin/unpin command persistence (DOT-4001), the
   extension `tool_call` usage-sync handler (DOT-4002), settings-entry path
   handling (DOT-4751, [SEED-11](#seed-11)), and the kind-default and pin-state
-  helpers (DOT-4752, [SEED-12](#seed-12)) have focused coverage. The remaining
-  gap is helper-level: `syncRecordUsage` alias matching and its active-state
-  guard ([SEED-15](#seed-15)).
+  helpers (DOT-4752, [SEED-12](#seed-12)), and `syncRecordUsage` alias
+  matching and its active-state guard (DOT-4922, [SEED-15](#seed-15)) have
+  focused coverage. The remaining gap is which record wins when two records
+  share an alias ([SEED-17](#seed-17)).
 - **Library hygiene** — the unused `selectQuarantinedRecord` export was
   removed (DOT-4753, [SEED-13](#seed-13)); `retention:purge` and
   `retention:restore` keep their inline quarantined filter, now pinned by
@@ -281,6 +282,29 @@ Each release continues to follow the existing guardrails: `npm run ci`
   - [x] `retention:purge` and `retention:restore` still offer exactly the
         quarantined records, and `npm run ci` passes.
 
+<a id="seed-15"></a>
+
+### SEED-15 — Unit-test `syncRecordUsage` alias matching and state guard
+
+- **Status:** Shipped on `main` in DOT-4922
+  (`tests/retention-sync-usage.test.mjs`).
+- **Problem:** `syncRecordUsage` in `lib/retention.ts` matches a lowered tool
+  name against `packageAliases` exactly or with `alias:` / `alias/` prefixes,
+  and skips records whose `state` is not `active`. Existing coverage drives the
+  extension `tool_call` handler (`tests/retention-tool-call-usage.test.mjs`)
+  and `loadSyncedProjectRetention` (`tests/retention-discovery.test.mjs`) with
+  exact matching names only, so a regression in the prefix rules or the
+  non-active-record guard would not fail any direct assertion.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [x] A test asserts `syncRecordUsage` matches an exact alias plus `alias:`
+        and `alias/` prefixed tool names case-insensitively, bumping
+        `usageCount` and recomputing `lastUsedAt` and `dueAt` from a fixed clock.
+  - [x] A test asserts a quarantined record and a nonmatching tool name return
+        `undefined` and leave the manifest records unchanged.
+  - [x] `npm run ci` passes.
+
 ## Maintenance seed backlog
 
 Each seed is intentionally scoped to **30–90 minutes** and lists concrete
@@ -311,27 +335,6 @@ one per maintenance window.
         or a documented `## Development` line references it.
   - [ ] `npm run ci` passes.
 
-<a id="seed-15"></a>
-
-### SEED-15 — Unit-test `syncRecordUsage` alias matching and state guard
-
-- **Problem:** `syncRecordUsage` in `lib/retention.ts` matches a lowered tool
-  name against `packageAliases` exactly or with `alias:` / `alias/` prefixes,
-  and skips records whose `state` is not `active`. Existing coverage drives the
-  extension `tool_call` handler (`tests/retention-tool-call-usage.test.mjs`)
-  and `loadSyncedProjectRetention` (`tests/retention-discovery.test.mjs`) with
-  exact matching names only, so a regression in the prefix rules or the
-  non-active-record guard would not fail any direct assertion.
-- **Scope:** Tests only. No production change unless a test reveals a bug.
-- **Estimate:** ~45 min.
-- **Acceptance criteria:**
-  - [ ] A test asserts `syncRecordUsage` matches an exact alias plus `alias:`
-        and `alias/` prefixed tool names case-insensitively, bumping
-        `usageCount` and recomputing `lastUsedAt` and `dueAt` from a fixed clock.
-  - [ ] A test asserts a quarantined record and a nonmatching tool name return
-        `undefined` and leave the manifest records unchanged.
-  - [ ] `npm run ci` passes.
-
 <a id="seed-16"></a>
 
 ### SEED-16 — Unit-test interactive command cancel and headless guards
@@ -354,6 +357,25 @@ one per maintenance window.
   - [ ] A test asserts the same commands skip the selection prompt entirely
         when `ctx.hasUI` is false or no candidate matches, leaving record
         state unchanged.
+  - [ ] `npm run ci` passes.
+
+<a id="seed-17"></a>
+
+### SEED-17 — Pin which record wins when two records share an alias
+
+- **Problem:** `syncRecordUsage` in `lib/retention.ts:478-482` takes the
+  first record whose aliases match in manifest order (`find()`), then
+  applies the `state === "active"` guard to that single match. A
+  quarantined first match therefore returns `undefined` even when a later
+  active record shares the same alias, and no test pins this ordering.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [ ] A test pins the current ordering: with a quarantined record before
+        an active record that shares an alias, `syncRecordUsage` returns
+        `undefined` and leaves both records' usage untouched.
+  - [ ] A test asserts the active record is bumped when it comes first in
+        manifest order.
   - [ ] `npm run ci` passes.
 
 ## How seeds are picked
