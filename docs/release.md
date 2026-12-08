@@ -53,5 +53,6 @@ Important: tags or releases created by `GITHUB_TOKEN` do not reliably fan out in
 - [ ] npm Trusted Publisher is configured
 - [ ] `npm run ci` passes
 - [ ] `npm pack --dry-run` contains only intended files
+- [ ] The packed tarball loads in a throwaway Pi agent directory (`npm run test:installed-smoke`, part of `npm run ci`)
 - [ ] CHANGELOG.md has the release date
 

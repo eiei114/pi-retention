@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.30` |
+| `package.json` version | `0.1.31` |
 | Latest published on npm | `0.1.28` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.30` — unit-test `syncRecordUsage` alias matching and its active-state guard (in-tree, awaiting release) |
+| Next planned version | `0.1.31` — smoke-test the installed tarball in a throwaway Pi agent directory (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -59,7 +59,8 @@ No implementation or release action is part of this historical review.
   feedback before committing.
 
 Each release continues to follow the existing guardrails: `npm run ci`
-(typecheck + tests + `npm pack --dry-run`) must pass, and the `auto-release.yml`
+(typecheck + tests, including the installed-tarball smoke, + `npm pack --dry-run`)
+must pass, and the `auto-release.yml`
 → `publish.yml` handoff must stay intact.
 
 ## Areas needing improvement
@@ -70,8 +71,12 @@ Each release continues to follow the existing guardrails: `npm run ci`
   handling (DOT-4751, [SEED-11](#seed-11)), and the kind-default and pin-state
   helpers (DOT-4752, [SEED-12](#seed-12)), and `syncRecordUsage` alias
   matching and its active-state guard (DOT-4922, [SEED-15](#seed-15)) have
-  focused coverage. The remaining gap is which record wins when two records
-  share an alias ([SEED-17](#seed-17)).
+  focused coverage, and the packed tarball is now loaded through the real Pi
+  host before release (DOT-5108, [SEED-14](#seed-14)). Remaining gaps: which
+  record wins when two records share an alias ([SEED-17](#seed-17)), cancelled
+  and headless interactive selections ([SEED-16](#seed-16)), and the installed
+  package's own self root inside the packed payload
+  ([SEED-18](#seed-18)).
 - **Library hygiene** — the unused `selectQuarantinedRecord` export was
   removed (DOT-4753, [SEED-13](#seed-13)); `retention:purge` and
   `retention:restore` keep their inline quarantined filter, now pinned by
@@ -282,6 +287,31 @@ Each release continues to follow the existing guardrails: `npm run ci`
   - [x] `retention:purge` and `retention:restore` still offer exactly the
         quarantined records, and `npm run ci` passes.
 
+<a id="seed-14"></a>
+
+### SEED-14 — Smoke-test the installed tarball, not just pack --dry-run
+
+- **Status:** Shipped on `main` in DOT-5108
+  (`tests/installed-package-smoke.test.mjs`, `npm run test:installed-smoke`). The
+  smoke also breaks an imported payload file once and asserts the same checks fail,
+  so the guard is proven sensitive rather than only green.
+- **Problem:** `npm run pack:check` (`npm pack --dry-run`), referenced from
+  `README.md` and `docs/release.md` as the pre-release gate, proves the file list and
+  nothing about whether the packed package actually loads: a missing `pi.extensions`
+  path or a broken import inside `extensions/index.ts` passes `pack --dry-run` and
+  only fails for a user after `pi install`.
+- **Scope:** Tests only, plus the `package.json` script that exposes it. No production
+  change unless the smoke reveals a broken payload.
+- **Estimate:** ~90 min.
+- **Acceptance criteria:**
+  - [x] `npm pack` the local package into a temp dir, install the tarball into a
+        throwaway Pi agent directory, and assert the extension loads
+        (`pi.extensions` resolves and no load error is reported).
+  - [x] The smoke runs offline (no model call, no network) and cleans up its temp dirs.
+  - [x] A new `package.json` script (`test:installed-smoke`) runs it, and `npm run ci`
+        or a documented `## Development` line references it.
+  - [x] `npm run ci` passes.
+
 <a id="seed-15"></a>
 
 ### SEED-15 — Unit-test `syncRecordUsage` alias matching and state guard
@@ -311,29 +341,6 @@ Each seed is intentionally scoped to **30–90 minutes** and lists concrete
 acceptance criteria so the weekly maintenance seed planner can promote it into a
 backlog issue without re-scoping. Seeds are candidates, not commitments — pick
 one per maintenance window.
-
-<a id="seed-14"></a>
-
-### SEED-14 — Smoke-test the installed tarball, not just pack --dry-run
-
-- **Problem:** The release guidance leans on `npm run pack:check` (`npm pack --dry-run`),
-  and `README.md:120-127` and `docs/release.md` present it as the pre-release gate. It
-  proves the file list and nothing about whether the packed package actually loads: a
-  missing `pi.extensions` path or a broken import inside `extensions/index.ts` passes
-  `pack --dry-run` and only fails for a user after `pi install`. The sibling
-  `pi-auto-update` already ships exactly this guard
-  (`tests/installed-package-smoke.test.mjs`, `npm run test:installed-smoke`).
-- **Scope:** Tests only, plus the `package.json` script that exposes it. No production
-  change unless the smoke reveals a broken payload.
-- **Estimate:** ~90 min.
-- **Acceptance criteria:**
-  - [ ] `npm pack` the local package into a temp dir, install the tarball into a
-        throwaway Pi agent directory, and assert the extension loads
-        (`pi.extensions` resolves and no load error is reported).
-  - [ ] The smoke runs offline (no model call, no network) and cleans up its temp dirs.
-  - [ ] A new `package.json` script (`test:installed-smoke`) runs it, and `npm run ci`
-        or a documented `## Development` line references it.
-  - [ ] `npm run ci` passes.
 
 <a id="seed-16"></a>
 
@@ -376,6 +383,30 @@ one per maintenance window.
         `undefined` and leaves both records' usage untouched.
   - [ ] A test asserts the active record is bumped when it comes first in
         manifest order.
+  - [ ] `npm run ci` passes.
+
+<a id="seed-18"></a>
+
+### SEED-18 — Assert the installed package protects itself as the self root
+
+- **Problem:** `SELF_ROOT` in `lib/retention.ts` is derived from the module's own
+  location, and hydration pins that record with the `self-protected` note so that
+  `retention:confirm` never quarantines the tracker itself. Existing coverage drives
+  that path from the repository checkout, where the derived root and the checkout
+  trivially agree. `tests/installed-package-smoke.test.mjs` boots the packed tarball
+  but only reads `get_commands`, so a payload that keeps loading while `lib/` or
+  `extensions/` moves inside the package could leave the self root pointing at the
+  wrong directory.
+- **Scope:** Tests only, extending the installed-tarball smoke. No production change
+  unless the smoke reveals a broken payload.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [ ] The throwaway project declares the installed tarball in `.pi/settings.json`,
+        runs `retention:init` through the Pi host, and asserts the saved manifest
+        holds a `pinned` record carrying the `self-protected` note.
+  - [ ] A test asserts that record's `rootPath` is the installed package inside the
+        temporary agent directory, not the checkout.
+  - [ ] `retention:confirm` in that project leaves the installed package in place.
   - [ ] `npm run ci` passes.
 
 ## How seeds are picked

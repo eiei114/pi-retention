@@ -124,7 +124,16 @@ npm install
 npm run ci
 ```
 
-`npm run ci` runs typecheck, tests, and `npm run pack:check` (`npm pack --dry-run`) to verify the published tarball contents before release.
+`npm run ci` runs typecheck, tests, `npm run smoke:pi`, and `npm run pack:check` (`npm pack --dry-run`) to verify the published tarball contents before release.
+
+`npm test` also runs the installed-tarball smoke
+(`tests/installed-package-smoke.test.mjs`). It packs the tarball, installs it into
+a throwaway Pi agent directory and loads the extension through the real Pi host,
+so a payload that packs but cannot load fails here instead of after
+`pi install`. Run it alone with `npm run test:installed-smoke`. `npm pack
+--dry-run` only proves the file list; the smoke is the check that loads what was
+packed. It runs offline, makes no model call, and removes its temporary
+directories.
 
 ## Release
 
