@@ -70,13 +70,15 @@ must pass, and the `auto-release.yml`
   extension `tool_call` usage-sync handler (DOT-4002), settings-entry path
   handling (DOT-4751, [SEED-11](#seed-11)), and the kind-default and pin-state
   helpers (DOT-4752, [SEED-12](#seed-12)), and `syncRecordUsage` alias
-  matching and its active-state guard (DOT-4922, [SEED-15](#seed-15)) have
-  focused coverage, and the packed tarball is now loaded through the real Pi
-  host before release (DOT-5108, [SEED-14](#seed-14)). Remaining gaps: which
-  record wins when two records share an alias ([SEED-17](#seed-17)), cancelled
-  and headless interactive selections ([SEED-16](#seed-16)), and the installed
-  package's own self root inside the packed payload
-  ([SEED-18](#seed-18)).
+  matching and its active-state guard (DOT-4922, [SEED-15](#seed-15)), and
+  cancelled, headless, and empty-candidate interactive selections
+  (DOT-5123, [SEED-16](#seed-16)) have focused coverage, and the packed
+  tarball is now loaded through the real Pi host before release (DOT-5108,
+  [SEED-14](#seed-14)). Remaining gaps: which record wins when two records
+  share an alias ([SEED-17](#seed-17)), the installed package's own self root
+  inside the packed payload ([SEED-18](#seed-18)), and
+  `createRecordFromDiscovery` identity plus sidecar merge precedence
+  ([SEED-19](#seed-19)).
 - **Library hygiene** — the unused `selectQuarantinedRecord` export was
   removed (DOT-4753, [SEED-13](#seed-13)); `retention:purge` and
   `retention:restore` keep their inline quarantined filter, now pinned by
@@ -335,17 +337,12 @@ must pass, and the `auto-release.yml`
         `undefined` and leave the manifest records unchanged.
   - [x] `npm run ci` passes.
 
-## Maintenance seed backlog
-
-Each seed is intentionally scoped to **30–90 minutes** and lists concrete
-acceptance criteria so the weekly maintenance seed planner can promote it into a
-backlog issue without re-scoping. Seeds are candidates, not commitments — pick
-one per maintenance window.
-
 <a id="seed-16"></a>
 
 ### SEED-16 — Unit-test interactive command cancel and headless guards
 
+- **Status:** Shipped on `main` in DOT-5123
+  (`tests/retention-command-guards.test.mjs`).
 - **Problem:** `chooseRecord` in `extensions/index.ts` returns `undefined`
   when `ctx.hasUI` is false, when the candidate list is empty, or when the
   user cancels the selection, and every interactive command
@@ -358,12 +355,43 @@ one per maintenance window.
 - **Scope:** Tests only. No production change unless a test reveals a bug.
 - **Estimate:** ~45 min.
 - **Acceptance criteria:**
-  - [ ] A test drives `retention:restore` and `retention:purge` with a
+  - [x] A test drives `retention:restore` and `retention:purge` with a
         cancelled selection (`ui.select` resolves `undefined`) and asserts the
-        manifest records, sidecars, and package directories are unchanged.
-  - [ ] A test asserts the same commands skip the selection prompt entirely
+        manifest records, sidecars, and package directories are unchanged
+        (also covered for `retention:pin` / `retention:unpin`, plus a returned
+        label that is not in the option list).
+  - [x] A test asserts the same commands skip the selection prompt entirely
         when `ctx.hasUI` is false or no candidate matches, leaving record
         state unchanged.
+  - [x] `npm run ci` passes.
+
+## Maintenance seed backlog
+
+Each seed is intentionally scoped to **30–90 minutes** and lists concrete
+acceptance criteria so the weekly maintenance seed planner can promote it into a
+backlog issue without re-scoping. Seeds are candidates, not commitments — pick
+one per maintenance window.
+
+<a id="seed-19"></a>
+
+### SEED-19 — Pin `createRecordFromDiscovery` identity and sidecar merge precedence
+
+- **Problem:** `createRecordFromDiscovery` in `lib/retention.ts:273-296`
+  derives `id` from `slugify(packageName)` (falling back to the slugified
+  root basename) unless an existing id is supplied, and `hydrateManifest`
+  (`lib/retention.ts:342-371`) merges `{...existing, ...sidecar, ...discovery
+  fields}`, so a stale sidecar silently outranks the project manifest for
+  `ttlDays` / `usageCount` / `lastUsedAt`. No test calls
+  `createRecordFromDiscovery` directly today.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [ ] A test asserts `createRecordFromDiscovery` slugifies the package name
+        into `id`, falls back to the slugified root basename when the name
+        has no slug characters, and keeps an existing `id` verbatim.
+  - [ ] A test pins the current merge precedence: for a discovered root, the
+        sidecar's `ttlDays` / `usageCount` / `lastUsedAt` win over the project
+        manifest's values in `hydrateManifest`.
   - [ ] `npm run ci` passes.
 
 <a id="seed-17"></a>
