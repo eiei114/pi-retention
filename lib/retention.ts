@@ -475,11 +475,23 @@ export async function syncRecordUsage(
   now = nowIso(),
 ) {
   const lowered = toolName.toLowerCase();
-  const record = manifest.records.find((candidate) =>
-    packageAliases(candidate).some((alias) => lowered === alias || lowered.startsWith(`${alias}:`) || lowered.startsWith(`${alias}/`)),
-  );
 
-  if (!record || record.state !== "active") return undefined;
+  // Find all records whose aliases match the tool name.
+  const matchingIndices: number[] = [];
+  for (let i = 0; i < manifest.records.length; i++) {
+    const candidate = manifest.records[i];
+    if (packageAliases(candidate).some((alias) => lowered === alias || lowered.startsWith(`${alias}:`) || lowered.startsWith(`${alias}/`))) {
+      matchingIndices.push(i);
+    }
+  }
+
+  if (matchingIndices.length === 0) return undefined;
+
+  // Prioritize active records over quarantined ones.
+  const activeIndex = matchingIndices.find((i) => manifest.records[i].state === "active");
+  const record = activeIndex !== undefined ? manifest.records[activeIndex] : matchingIndices[0];
+
+  if (record.state !== "active") return undefined;
 
   record.usageCount += 1;
   record.lastUsedAt = now;
