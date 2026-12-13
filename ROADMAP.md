@@ -72,13 +72,14 @@ must pass, and the `auto-release.yml`
   helpers (DOT-4752, [SEED-12](#seed-12)), and `syncRecordUsage` alias
   matching and its active-state guard (DOT-4922, [SEED-15](#seed-15)), and
   cancelled, headless, and empty-candidate interactive selections
-  (DOT-5123, [SEED-16](#seed-16)) have focused coverage, and the packed
-  tarball is now loaded through the real Pi host before release (DOT-5108,
-  [SEED-14](#seed-14)). Remaining gaps: which record wins when two records
-  share an alias ([SEED-17](#seed-17)), the installed package's own self root
-  inside the packed payload ([SEED-18](#seed-18)), and
-  `createRecordFromDiscovery` identity plus sidecar merge precedence
-  ([SEED-19](#seed-19)).
+  (DOT-5123, [SEED-16](#seed-16)), and `createRecordFromDiscovery` identity
+  plus sidecar merge precedence (DOT-5258, [SEED-19](#seed-19)) have focused
+  coverage, and the packed tarball is now loaded through the real Pi host
+  before release (DOT-5108, [SEED-14](#seed-14)). Remaining gaps: which record
+  wins when two records share an alias ([SEED-17](#seed-17)), the installed
+  package's own self root inside the packed payload
+  ([SEED-18](#seed-18)), and direct `slugify` coverage for the record ids and
+  trash names it feeds ([SEED-20](#seed-20)).
 - **Library hygiene** — the unused `selectQuarantinedRecord` export was
   removed (DOT-4753, [SEED-13](#seed-13)); `retention:purge` and
   `retention:restore` keep their inline quarantined filter, now pinned by
@@ -365,17 +366,12 @@ must pass, and the `auto-release.yml`
         state unchanged.
   - [x] `npm run ci` passes.
 
-## Maintenance seed backlog
-
-Each seed is intentionally scoped to **30–90 minutes** and lists concrete
-acceptance criteria so the weekly maintenance seed planner can promote it into a
-backlog issue without re-scoping. Seeds are candidates, not commitments — pick
-one per maintenance window.
-
 <a id="seed-19"></a>
 
 ### SEED-19 — Pin `createRecordFromDiscovery` identity and sidecar merge precedence
 
+- **Status:** Shipped on `main` in DOT-5258
+  (`tests/retention-record-identity.test.mjs`).
 - **Problem:** `createRecordFromDiscovery` in `lib/retention.ts:273-296`
   derives `id` from `slugify(packageName)` (falling back to the slugified
   root basename) unless an existing id is supplied, and `hydrateManifest`
@@ -386,12 +382,42 @@ one per maintenance window.
 - **Scope:** Tests only. No production change unless a test reveals a bug.
 - **Estimate:** ~45 min.
 - **Acceptance criteria:**
-  - [ ] A test asserts `createRecordFromDiscovery` slugifies the package name
+  - [x] A test asserts `createRecordFromDiscovery` slugifies the package name
         into `id`, falls back to the slugified root basename when the name
         has no slug characters, and keeps an existing `id` verbatim.
-  - [ ] A test pins the current merge precedence: for a discovered root, the
+  - [x] A test pins the current merge precedence: for a discovered root, the
         sidecar's `ttlDays` / `usageCount` / `lastUsedAt` win over the project
         manifest's values in `hydrateManifest`.
+  - [x] `npm run ci` passes.
+
+## Maintenance seed backlog
+
+Each seed is intentionally scoped to **30–90 minutes** and lists concrete
+acceptance criteria so the weekly maintenance seed planner can promote it into a
+backlog issue without re-scoping. Seeds are candidates, not commitments — pick
+one per maintenance window.
+
+<a id="seed-20"></a>
+
+### SEED-20 — Unit-test `slugify` for the record ids and trash names it feeds
+
+- **Problem:** `slugify` in `lib/retention.ts:104-110` is exported and feeds
+  `createRecordFromDiscovery` record ids, `packageAliases`, and the
+  `quarantineRecord` trash directory name, but no test calls it directly;
+  `tests/retention-record-identity.test.mjs` only observes it through the
+  derived `id`. Its rules (trim, lowercase, collapse every non-`[a-z0-9]` run
+  to one `-`, strip edge dashes) mean a name without ASCII alphanumerics slugs
+  to `""` and a partially ASCII name such as `pi-日本語` collapses to `pi`, so
+  two different roots can share a record id, and `quarantineRecord` can build a
+  trash directory whose name starts with a bare `-<timestamp>`.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~30 min.
+- **Acceptance criteria:**
+  - [ ] A test asserts `slugify` trims, lowercases, collapses separator runs to
+        a single `-`, and strips leading and trailing dashes.
+  - [ ] A test asserts the empty-result inputs (no slug characters, punctuation
+        only) and pins what `quarantineRecord` names the trash directory when
+        both `displayName` and `packageName` slugify to `""`.
   - [ ] `npm run ci` passes.
 
 <a id="seed-17"></a>
