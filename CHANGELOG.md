@@ -29,6 +29,12 @@ This project follows semantic versioning.
 - Read the Pi SDK smoke expectation from the `package.json` pin instead of a version literal, so a dependency bump cannot leave the host-version assertion behind.
 - Share due-date evaluation across startup selection and report output.
 
+## [0.1.33] - 2026-12-29
+
+### Changed
+
+- Dependabot: chore(deps-dev): bump the pi-sdk group with 4 updates (#114).
+
 ## [0.1.32] - 2026-12-22
 
 ### Changed
