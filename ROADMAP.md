@@ -73,10 +73,12 @@ must pass, and the `auto-release.yml`
   matching and its active-state guard (DOT-4922, [SEED-15](#seed-15)), and
   cancelled, headless, and empty-candidate interactive selections
   (DOT-5123, [SEED-16](#seed-16)), and `createRecordFromDiscovery` identity
-  plus sidecar merge precedence (DOT-5258, [SEED-19](#seed-19)) have focused
-  coverage, and the packed tarball is now loaded through the real Pi host
-  before release (DOT-5108, [SEED-14](#seed-14)). Remaining gaps: which record
-  wins when two records share an alias ([SEED-17](#seed-17)), the installed
+  plus sidecar merge precedence (DOT-5258, [SEED-19](#seed-19)), and which
+  record wins when two tracked records share an alias (DOT-5259,
+  [SEED-17](#seed-17)) have focused coverage, and the packed tarball is now
+  loaded through the real Pi host before release (DOT-5108,
+  [SEED-14](#seed-14)). Remaining gaps: preferring the active record when a
+  quarantined namesake shadows it ([SEED-21](#seed-21)), the installed
   package's own self root inside the packed payload
   ([SEED-18](#seed-18)), and direct `slugify` coverage for the record ids and
   trash names it feeds ([SEED-20](#seed-20)).
@@ -390,12 +392,71 @@ must pass, and the `auto-release.yml`
         manifest's values in `hydrateManifest`.
   - [x] `npm run ci` passes.
 
+<a id="seed-17"></a>
+
+### SEED-17 — Pin which record wins when two records share an alias
+
+- **Status:** Shipped on `main` in DOT-5259
+  (`tests/retention-alias-order.test.mjs`). The tests also assert the
+  `packageAliases` collisions that make the ordering reachable (`@scope/pi-x`
+  vs `pi-x`, and two display names that slugify equal) on a fixed ISO clock,
+  and both a `find()` → `findLast()` and an active-first mutation of
+  `syncRecordUsage` were verified to fail them. The quarantined-first
+  swallow itself stays shipped behaviour; preferring the active match is
+  [SEED-21](#seed-21).
+- **Problem:** `syncRecordUsage` in `lib/retention.ts:478-482` takes the
+  first record whose aliases match in manifest order (`find()`), then
+  applies the `state === "active"` guard to that single match. A
+  quarantined first match therefore returns `undefined` even when a later
+  active record shares the same alias, and no test pins this ordering.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [x] A test pins the current ordering: with a quarantined record before
+        an active record that shares an alias, `syncRecordUsage` returns
+        `undefined` and leaves both records' usage untouched.
+  - [x] A test asserts the active record is bumped when it comes first in
+        manifest order.
+  - [x] `npm run ci` passes.
+
 ## Maintenance seed backlog
 
 Each seed is intentionally scoped to **30–90 minutes** and lists concrete
 acceptance criteria so the weekly maintenance seed planner can promote it into a
 backlog issue without re-scoping. Seeds are candidates, not commitments — pick
 one per maintenance window.
+
+<a id="seed-21"></a>
+
+### SEED-21 — Prefer the active record when a quarantined namesake shadows it
+
+- **Problem:** `syncRecordUsage` in `lib/retention.ts:478-482` keeps the
+  first alias match in manifest order (`find()`) and applies the
+  `state === "active"` guard to that single record.
+  `tests/retention-alias-order.test.mjs` (DOT-5259,
+  [SEED-17](#seed-17)) pins the consequence: when a quarantined record
+  shares an alias with a later active record — reachable from roots such as
+  `@scope/pi-x` and `pi-x`, or two display names that slugify equal — the
+  tool call bumps neither record, so the active root keeps a stale `dueAt`
+  and `retention:confirm` can offer to quarantine a package that was just
+  used. Because `hydrateManifest` sorts records by `displayName`, the
+  losing order depends on names the user does not control.
+- **Scope:** Behaviour change confined to `syncRecordUsage`: select the
+  first **active** alias match in manifest order and return `undefined`
+  only when every match is quarantined. No new command surface and no
+  manifest format change. Update the DOT-5259 pin to the new contract, and
+  bump the patch version with a `CHANGELOG.md` entry because shipped
+  behaviour changes.
+- **Estimate:** ~60 min.
+- **Acceptance criteria:**
+  - [ ] `syncRecordUsage` bumps the first active record whose aliases
+        match, in manifest order, and returns `undefined` when no active
+        record matches.
+  - [ ] `tests/retention-alias-order.test.mjs` asserts the new contract on
+        the same fixed ISO clock, including that an all-quarantined
+        collision still leaves both records untouched.
+  - [ ] `package.json` patch bump, a `CHANGELOG.md` entry, and
+        `npm run ci` passes.
 
 <a id="seed-20"></a>
 
@@ -418,25 +479,6 @@ one per maintenance window.
   - [ ] A test asserts the empty-result inputs (no slug characters, punctuation
         only) and pins what `quarantineRecord` names the trash directory when
         both `displayName` and `packageName` slugify to `""`.
-  - [ ] `npm run ci` passes.
-
-<a id="seed-17"></a>
-
-### SEED-17 — Pin which record wins when two records share an alias
-
-- **Problem:** `syncRecordUsage` in `lib/retention.ts:478-482` takes the
-  first record whose aliases match in manifest order (`find()`), then
-  applies the `state === "active"` guard to that single match. A
-  quarantined first match therefore returns `undefined` even when a later
-  active record shares the same alias, and no test pins this ordering.
-- **Scope:** Tests only. No production change unless a test reveals a bug.
-- **Estimate:** ~45 min.
-- **Acceptance criteria:**
-  - [ ] A test pins the current ordering: with a quarantined record before
-        an active record that shares an alias, `syncRecordUsage` returns
-        `undefined` and leaves both records' usage untouched.
-  - [ ] A test asserts the active record is bumped when it comes first in
-        manifest order.
   - [ ] `npm run ci` passes.
 
 <a id="seed-18"></a>
