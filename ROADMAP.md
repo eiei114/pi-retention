@@ -9,11 +9,11 @@
 
 | Field | Value |
 |---|---|
-| `package.json` version | `0.1.32` |
+| `package.json` version | `0.1.33` |
 | Latest published on npm | `0.1.28` |
 | Last dated `CHANGELOG.md` entry | `[0.1.18]` — 2026-10-16 (Pi SDK 1.2.0 compatibility) |
 | In-tree, not yet dated in changelog | DOT-2029: linear-time retention candidate selection; no release created |
-| Next planned version | `0.1.32` — smoke-test the installed tarball in a throwaway Pi agent directory (in-tree, awaiting release) |
+| Next planned version | `0.1.33` — Pi SDK 1.10.0 compatibility (in-tree, awaiting release) |
 | Release flow | npm Trusted Publishing via `auto-release.yml` → `publish.yml` (see [`docs/release.md`](docs/release.md)) |
 
 The package is a **local-only** tracker. No cloud sync, no telemetry, no remote
@@ -77,11 +77,12 @@ must pass, and the `auto-release.yml`
   record wins when two tracked records share an alias (DOT-5259,
   [SEED-17](#seed-17)) have focused coverage, and the packed tarball is now
   loaded through the real Pi host before release (DOT-5108,
-  [SEED-14](#seed-14)). Remaining gaps: preferring the active record when a
-  quarantined namesake shadows it ([SEED-21](#seed-21)), the installed
-  package's own self root inside the packed payload
-  ([SEED-18](#seed-18)), and direct `slugify` coverage for the record ids and
-  trash names it feeds ([SEED-20](#seed-20)).
+  [SEED-14](#seed-14)), and the installed payload now proves it protects its
+  own self root (DOT-5260, [SEED-18](#seed-18)). Remaining gaps: preferring
+  the active record when a quarantined namesake shadows it
+  ([SEED-21](#seed-21)), direct `slugify` coverage for the record ids and
+  trash names it feeds ([SEED-20](#seed-20)), and the `retention:report --due`
+  handler that joins `hasFlag` to `formatReport` ([SEED-22](#seed-22)).
 - **Library hygiene** — the unused `selectQuarantinedRecord` export was
   removed (DOT-4753, [SEED-13](#seed-13)); `retention:purge` and
   `retention:restore` keep their inline quarantined filter, now pinned by
@@ -419,6 +420,36 @@ must pass, and the `auto-release.yml`
         manifest order.
   - [x] `npm run ci` passes.
 
+<a id="seed-18"></a>
+
+### SEED-18 — Assert the installed package protects itself as the self root
+
+- **Status:** Shipped on `main` in DOT-5260
+  (`tests/installed-package-smoke.test.mjs`). The smoke now drives
+  `retention:init` and `retention:confirm` through the packed payload, and
+  rewrites the saved record as expired and unpinned once so hydration has to
+  re-derive the pin and the `self-protected` marker from the payload's own
+  location instead of trusting the stored copy.
+- **Problem:** `SELF_ROOT` in `lib/retention.ts` is derived from the module's own
+  location, and hydration pins that record with the `self-protected` note so that
+  `retention:confirm` never quarantines the tracker itself. Existing coverage drives
+  that path from the repository checkout, where the derived root and the checkout
+  trivially agree. `tests/installed-package-smoke.test.mjs` boots the packed tarball
+  but only reads `get_commands`, so a payload that keeps loading while `lib/` or
+  `extensions/` moves inside the package could leave the self root pointing at the
+  wrong directory.
+- **Scope:** Tests only, extending the installed-tarball smoke. No production change
+  unless the smoke reveals a broken payload.
+- **Estimate:** ~45 min.
+- **Acceptance criteria:**
+  - [x] The throwaway project declares the installed tarball in `.pi/settings.json`,
+        runs `retention:init` through the Pi host, and asserts the saved manifest
+        holds a `pinned` record carrying the `self-protected` note.
+  - [x] A test asserts that record's `rootPath` is the installed package inside the
+        temporary agent directory, not the checkout.
+  - [x] `retention:confirm` in that project leaves the installed package in place.
+  - [x] `npm run ci` passes.
+
 ## Maintenance seed backlog
 
 Each seed is intentionally scoped to **30–90 minutes** and lists concrete
@@ -481,28 +512,30 @@ one per maintenance window.
         both `displayName` and `packageName` slugify to `""`.
   - [ ] `npm run ci` passes.
 
-<a id="seed-18"></a>
+<a id="seed-22"></a>
 
-### SEED-18 — Assert the installed package protects itself as the self root
+### SEED-22 — Unit-test the `retention:report --due` command handler
 
-- **Problem:** `SELF_ROOT` in `lib/retention.ts` is derived from the module's own
-  location, and hydration pins that record with the `self-protected` note so that
-  `retention:confirm` never quarantines the tracker itself. Existing coverage drives
-  that path from the repository checkout, where the derived root and the checkout
-  trivially agree. `tests/installed-package-smoke.test.mjs` boots the packed tarball
-  but only reads `get_commands`, so a payload that keeps loading while `lib/` or
-  `extensions/` moves inside the package could leave the self root pointing at the
-  wrong directory.
-- **Scope:** Tests only, extending the installed-tarball smoke. No production change
-  unless the smoke reveals a broken payload.
+- **Problem:** `hasFlag` (`lib/flags.ts:1-3`) is covered by `tests/flags.test.mjs`
+  and `formatReport(..., { dueOnly })` by `tests/retention-core.test.mjs`, but
+  nothing drives the `retention:report` handler in `extensions/index.ts:84-93`
+  that joins the two: it reads the raw `args` string, derives `dueOnly`, notifies
+  the rendered report, and saves the usage-synced manifest and sidecars. A
+  handler that drops `args`, matches the wrong flag, or notifies without saving
+  keeps every existing test green while `--due` silently returns the full report
+  or each report loses the usage it just synced.
+- **Scope:** Tests only. No production change unless a test reveals a bug.
 - **Estimate:** ~45 min.
 - **Acceptance criteria:**
-  - [ ] The throwaway project declares the installed tarball in `.pi/settings.json`,
-        runs `retention:init` through the Pi host, and asserts the saved manifest
-        holds a `pinned` record carrying the `self-protected` note.
-  - [ ] A test asserts that record's `rootPath` is the installed package inside the
-        temporary agent directory, not the checkout.
-  - [ ] `retention:confirm` in that project leaves the installed package in place.
+  - [ ] A temp-project test calls the registered `retention:report` handler with
+        `"--due"` over one due and one not-yet-due record and asserts the
+        notified text lists only the due record and ends with `due today: 1`.
+  - [ ] The same handler called without arguments lists both records and omits
+        the `due today:` footer, so the default report output stays pinned.
+  - [ ] A test asserts the handler persists the sync it performs: with the
+        project declaring a local package named `pi-retention`, one report run
+        bumps that record's `usageCount` in the saved manifest and its sidecar
+        and recomputes `dueAt` from the synced `lastUsedAt`.
   - [ ] `npm run ci` passes.
 
 ## How seeds are picked
