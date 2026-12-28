@@ -273,7 +273,11 @@ function notificationCount(message, count) {
 }
 
 async function createInstalledSandbox() {
-  const sandbox = await mkdtemp(join(tmpdir(), "pi-retention-installed-"));
+  // Node resolves ESM module URLs to real paths, so the installed package's
+  // `SELF_ROOT` is canonicalized. Resolve the throwaway directory once here so
+  // settings, discovery and `SELF_ROOT` compare the same path on platforms
+  // where `tmpdir()` is a symlink (macOS `/var` -> `/private/var`).
+  const sandbox = await realpath(await mkdtemp(join(tmpdir(), "pi-retention-installed-")));
   const agentDir = join(sandbox, "agent");
   const projectDir = join(sandbox, "project");
   const packDir = join(sandbox, "pack");
